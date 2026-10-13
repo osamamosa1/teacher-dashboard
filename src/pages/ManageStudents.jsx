@@ -267,6 +267,7 @@ const ManageStudents = () => {
         if (!window.confirm(`Delete "${student.student_name}"? This cannot be undone.`)) return;
         try {
             await api.delete(`/teacher/students/${student.student_id}`);
+            setStudents(prev => prev.filter(s => s.student_id !== student.student_id));
             fetchInitialData();
         } catch (err) {
             alert(err.response?.data?.message || 'Failed to delete student.');
@@ -512,7 +513,7 @@ const ManageStudents = () => {
                     <div className="grid grid-cols-12 gap-4 px-8 py-4 border-b border-[#F1F5F9] bg-[#F8FAFC]">
                         <div className="col-span-8 md:col-span-4 text-xs font-bold text-[#94A3B8] uppercase tracking-widest">Student</div>
                         <div className="hidden md:block col-span-3 text-xs font-bold text-[#94A3B8] uppercase tracking-widest">Enrolled Courses</div>
-                        <div className="hidden lg:block col-span-2 text-xs font-bold text-[#94A3B8] uppercase tracking-widest">Points</div>
+                        <div className="hidden md:block col-span-2 text-xs font-bold text-[#94A3B8] uppercase tracking-widest">Points</div>
                         <div className="hidden sm:block col-span-2 text-xs font-bold text-[#94A3B8] uppercase tracking-widest">Status</div>
                         <div className="col-span-4 md:col-span-1 text-xs font-bold text-[#94A3B8] uppercase tracking-widest text-right">Action</div>
                     </div>
@@ -533,6 +534,7 @@ const ManageStudents = () => {
                                         <div className="min-w-0 cursor-pointer" onClick={() => fetchStudentDetails(student.student_id)}>
                                             <p className="font-extrabold text-[#0F172A] text-sm truncate">{student.student_name}</p>
                                             <p className="text-xs text-[#94A3B8] font-medium mt-0.5 truncate hidden sm:block">{student.student_email}</p>
+                                            <p className="text-[11px] font-extrabold text-indigo-700 mt-0.5 md:hidden">{student.total_points ?? 0} Points</p>
                                         </div>
                                     </div>
 
@@ -550,8 +552,8 @@ const ManageStudents = () => {
                                         </button>
                                     </div>
 
-                                    {/* Avg marks */}
-                                    <div className="hidden lg:block col-span-2">
+                                    {/* Points */}
+                                    <div className="hidden md:block col-span-2">
                                         <span className={`inline-flex items-center px-3 py-1 rounded-lg text-sm font-extrabold ${
                                             (student.total_points || 0) > 0 ? 'text-indigo-700 bg-indigo-50' : 'text-[#94A3B8] bg-[#F1F5F9]'
                                         }`}>

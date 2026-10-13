@@ -54,17 +54,24 @@ const CourseCurriculum = () => {
     const [videoInsightsLesson, setVideoInsightsLesson] = useState(null);
     const [resettingPoints, setResettingPoints] = useState(false);
     const [pointsOverrideIds, setPointsOverrideIds] = useState([]);
+    const [pointsOpenUntil, setPointsOpenUntil] = useState({});
     const [togglingPointsId, setTogglingPointsId] = useState(null);
+    const [studentPoints, setStudentPoints] = useState(null);
+    const [studentPointsLoading, setStudentPointsLoading] = useState(false);
 
     useEffect(() => {
         fetchCurriculum();
         fetchPointsOverrides();
+        // Windows close on their own after 24 hours, so keep the switches in sync.
+        const timer = setInterval(fetchPointsOverrides, 60000);
+        return () => clearInterval(timer);
     }, [courseId]);
 
     const fetchPointsOverrides = async () => {
         try {
             const res = await api.get(`/teacher/courses/${courseId}/video-points-overrides`);
             setPointsOverrideIds(res.data?.data?.lesson_ids || []);
+            setPointsOpenUntil(res.data?.data?.open_until || {});
         } catch (err) {
             console.error(err);
         }
@@ -75,11 +82,32 @@ const CourseCurriculum = () => {
         setTogglingPointsId(lesson.id);
         try {
             await api.put(`/teacher/lessons/${lesson.id}/video-points-override`, { enabled: next });
-            setPointsOverrideIds(prev => next ? [...prev, lesson.id] : prev.filter(id => id !== lesson.id));
+            await fetchPointsOverrides();
         } catch (err) {
             alert(err.response?.data?.message || 'Failed to update points setting');
         } finally {
             setTogglingPointsId(null);
+        }
+    };
+
+    const formatOpenUntil = (value) => {
+        if (!value) return '';
+        const date = new Date(value.replace(' ', 'T'));
+        return isNaN(date) ? value : date.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    };
+
+    const openStudentPoints = async (student) => {
+        setStudentPoints({ student_name: student.student_name, items: [] });
+        setStudentPointsLoading(true);
+        try {
+            const res = await api.get(`/teacher/courses/${courseId}/students/${student.student_id}/points`);
+            setStudentPoints({ student_name: student.student_name, ...res.data.data });
+        } catch (err) {
+            console.error(err);
+            alert(err.response?.data?.message || 'Failed to load student points');
+            setStudentPoints(null);
+        } finally {
+            setStudentPointsLoading(false);
         }
     };
 
@@ -491,12 +519,15 @@ const CourseCurriculum = () => {
                                             </span>
                                             {lesson.type === 'video' && (() => {
                                                 const on = pointsOverrideIds.includes(lesson.id);
+                                                const until = formatOpenUntil(pointsOpenUntil[lesson.id]);
                                                 return (
                                                     <button
                                                         type="button"
                                                         onClick={() => handleTogglePointsOverride(lesson)}
                                                         disabled={togglingPointsId === lesson.id}
-                                                        title="When enabled, students get video points at any time without the 24-hour window"
+                                                        title={on
+                                                            ? `Video points are counted until ${until}, then the switch turns off automatically`
+                                                            : 'Turn on to count video points for the next 24 hours'}
                                                         className={`flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-all disabled:opacity-60 ${
                                                             on ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-white border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9]'
                                                         }`}
@@ -506,6 +537,7 @@ const CourseCurriculum = () => {
                                                         <span className={`relative inline-flex h-4 w-7 flex-shrink-0 rounded-full transition-colors ${on ? 'bg-amber-500' : 'bg-slate-300'}`}>
                                                             <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${on ? 'left-[14px]' : 'left-0.5'}`} />
                                                         </span>
+                                                        {on && until && <span className="font-semibold text-amber-600">until {until}</span>}
                                                     </button>
                                                 );
                                             })()}
@@ -617,7 +649,12 @@ const CourseCurriculum = () => {
                                                 )}
                                             </div>
                                             <div>
-                                                <p className="font-extrabold text-[#0F172A] text-sm">{student.student_name}</p>
+                                                <p
+                                                    className="font-extrabold text-[#0F172A] text-sm cursor-pointer hover:text-indigo-700 hover:underline"
+                                                    onClick={() => openStudentPoints(student)}
+                                                >
+                                                    {student.student_name}
+                                                </p>
                                                 <p className="text-[11px] text-[#94A3B8] font-bold tracking-tight">{student.student_email}</p>
                                             </div>
                                         </div>
@@ -633,11 +670,16 @@ const CourseCurriculum = () => {
                                             </div>
                                         </div>
                                         <div className="col-span-2 text-center">
-                                            <span className={`px-2 py-1.5 rounded-lg text-[11px] font-black tracking-widest uppercase ${
-                                                (student.total_points || 0) > 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-[#F1F5F9] text-[#94A3B8]'
-                                            }`}>
+                                            <button
+                                                type="button"
+                                                onClick={() => openStudentPoints(student)}
+                                                title="View points earned in this course"
+                                                className={`px-2 py-1.5 rounded-lg text-[11px] font-black tracking-widest uppercase hover:ring-2 hover:ring-indigo-200 transition-all ${
+                                                    (student.total_points || 0) > 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-[#F1F5F9] text-[#94A3B8]'
+                                                }`}
+                                            >
                                                 {student.total_points ?? 0}
-                                            </span>
+                                            </button>
                                         </div>
                                         <div className="col-span-2 flex items-center justify-end gap-3">
                                             <span className={`text-[10px] font-black uppercase tracking-widest ${student.is_active ? 'text-green-600' : 'text-[#94A3B8]'} mr-2`}>
@@ -968,6 +1010,64 @@ const CourseCurriculum = () => {
                     lesson={videoInsightsLesson}
                     onClose={() => setVideoInsightsLesson(null)}
                 />
+            )}
+
+            {studentPoints && (
+                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setStudentPoints(null)}>
+                    <div className="bg-white rounded-[28px] w-full max-w-lg shadow-xl p-6" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-start justify-between mb-5">
+                            <div>
+                                <h3 className="font-extrabold text-[#0F172A] text-lg">{studentPoints.student_name}</h3>
+                                <p className="text-xs font-semibold text-[#64748B] mt-1">Points earned in {course?.title || 'this course'}</p>
+                            </div>
+                            <button onClick={() => setStudentPoints(null)} className="w-9 h-9 rounded-full bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] flex items-center justify-center">
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {studentPointsLoading ? (
+                            <div className="flex items-center justify-center py-12 gap-3 text-[#64748B] font-semibold">
+                                <Loader2 className="animate-spin w-5 h-5" /> Loading points...
+                            </div>
+                        ) : (
+                            <>
+                                <div className="grid grid-cols-4 gap-2 mb-5">
+                                    {[
+                                        { label: 'Total', value: studentPoints.total_points, cls: 'bg-indigo-50 text-indigo-700' },
+                                        { label: 'Videos', value: studentPoints.video_points, cls: 'bg-rose-50 text-rose-700' },
+                                        { label: 'Exams', value: studentPoints.exam_points, cls: 'bg-amber-50 text-amber-700' },
+                                        { label: 'Assignments', value: studentPoints.assignment_points, cls: 'bg-emerald-50 text-emerald-700' },
+                                    ].map((s) => (
+                                        <div key={s.label} className={`rounded-xl p-3 text-center ${s.cls}`}>
+                                            <p className="text-lg font-black">{s.value ?? 0}</p>
+                                            <p className="text-[10px] font-bold uppercase tracking-wider">{s.label}</p>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="max-h-[320px] overflow-y-auto space-y-2 pr-1">
+                                    {(studentPoints.items || []).length === 0 ? (
+                                        <div className="bg-[#F8FAFC] rounded-2xl p-6 text-center border-2 border-dashed border-[#E2E8F0]">
+                                            <p className="text-[#94A3B8] font-bold">No points earned in this course yet.</p>
+                                        </div>
+                                    ) : (
+                                        studentPoints.items.map((p) => (
+                                            <div key={p.id} className="flex items-center justify-between p-3 rounded-xl border border-[#E2E8F0]">
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-bold text-[#0F172A] truncate">{p.lesson_title}</p>
+                                                    <p className="text-[10px] font-bold text-[#94A3B8] uppercase tracking-wide mt-0.5">
+                                                        {p.type} · {new Date(p.created_at.replace(' ', 'T')).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                                                    </p>
+                                                </div>
+                                                <span className="text-sm font-black text-amber-600 flex-shrink-0 ml-3">+{p.points}</span>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
             )}
 
             {/* Detailed Result Modal */}
