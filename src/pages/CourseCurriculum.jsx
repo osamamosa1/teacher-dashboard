@@ -5,7 +5,7 @@ import {
     ChevronLeft, Loader2, PlayCircle, Plus, Layout, Video, FileText,
     CheckCircle, HelpCircle, Award, Clock, Trash2, Edit2,
     List as ListIcon, Layers, Settings, Users, ArrowLeft,
-    ChevronRight, CloudLightning, X, Phone, UserPlus, ChevronUp, ChevronDown, Copy, MessageCircle, RotateCcw
+    ChevronRight, CloudLightning, X, Phone, UserPlus, ChevronUp, ChevronDown, Copy, MessageCircle, RotateCcw, Eye, EyeOff
 } from 'lucide-react';
 import CourseChatPanel from '../components/CourseChatPanel';
 import VideoLessonInsightsModal from '../components/VideoLessonInsightsModal';
@@ -53,40 +53,63 @@ const CourseCurriculum = () => {
     const [bulkEnrolling, setBulkEnrolling] = useState(false);
     const [videoInsightsLesson, setVideoInsightsLesson] = useState(null);
     const [resettingPoints, setResettingPoints] = useState(false);
-    const [pointsOverrideIds, setPointsOverrideIds] = useState([]);
+    const [hiddenLessonIds, setHiddenLessonIds] = useState([]);
+    const [allLessonsHidden, setAllLessonsHidden] = useState(false);
+    const [pointsLessonIds, setPointsLessonIds] = useState([]);
     const [pointsOpenUntil, setPointsOpenUntil] = useState({});
-    const [togglingPointsId, setTogglingPointsId] = useState(null);
+    const [togglingVisibilityId, setTogglingVisibilityId] = useState(null);
+    const [togglingCourseVisibility, setTogglingCourseVisibility] = useState(false);
     const [studentPoints, setStudentPoints] = useState(null);
     const [studentPointsLoading, setStudentPointsLoading] = useState(false);
 
     useEffect(() => {
         fetchCurriculum();
-        fetchPointsOverrides();
-        // Windows close on their own after 24 hours, so keep the switches in sync.
-        const timer = setInterval(fetchPointsOverrides, 60000);
+        fetchLessonVisibility();
+        // Points windows close on their own after 24 hours, so keep the badges in sync.
+        const timer = setInterval(fetchLessonVisibility, 60000);
         return () => clearInterval(timer);
     }, [courseId]);
 
-    const fetchPointsOverrides = async () => {
+    const fetchLessonVisibility = async () => {
         try {
-            const res = await api.get(`/teacher/courses/${courseId}/video-points-overrides`);
-            setPointsOverrideIds(res.data?.data?.lesson_ids || []);
-            setPointsOpenUntil(res.data?.data?.open_until || {});
+            const res = await api.get(`/teacher/courses/${courseId}/lesson-visibility`);
+            const data = res.data?.data || {};
+            setHiddenLessonIds(data.hidden_lesson_ids || []);
+            setAllLessonsHidden(!!data.all_hidden);
+            setPointsLessonIds(data.points_lesson_ids || []);
+            setPointsOpenUntil(data.points_open_until || {});
         } catch (err) {
             console.error(err);
         }
     };
 
-    const handleTogglePointsOverride = async (lesson) => {
-        const next = !pointsOverrideIds.includes(lesson.id);
-        setTogglingPointsId(lesson.id);
+    const handleToggleLessonVisibility = async (lesson) => {
+        const show = hiddenLessonIds.includes(lesson.id);
+        setTogglingVisibilityId(lesson.id);
         try {
-            await api.put(`/teacher/lessons/${lesson.id}/video-points-override`, { enabled: next });
-            await fetchPointsOverrides();
+            await api.put(`/teacher/lessons/${lesson.id}/visibility`, { enabled: show });
+            await fetchLessonVisibility();
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to update points setting');
+            alert(err.response?.data?.message || 'Failed to update lesson visibility');
         } finally {
-            setTogglingPointsId(null);
+            setTogglingVisibilityId(null);
+        }
+    };
+
+    const handleToggleCourseVisibility = async () => {
+        const show = allLessonsHidden;
+        const message = show
+            ? 'Show all lessons of this course to students? Video points will count for the next 24 hours.'
+            : 'Hide all lessons of this course from students?';
+        if (!window.confirm(message)) return;
+        setTogglingCourseVisibility(true);
+        try {
+            await api.put(`/teacher/courses/${courseId}/visibility`, { enabled: show });
+            await fetchLessonVisibility();
+        } catch (err) {
+            alert(err.response?.data?.message || 'Failed to update course visibility');
+        } finally {
+            setTogglingCourseVisibility(false);
         }
     };
 
@@ -419,6 +442,22 @@ const CourseCurriculum = () => {
 
                 {activeTab === 'lessons' ? (
                     <div className="flex gap-3 flex-wrap">
+                        {lessons.length > 0 && (
+                            <button
+                                onClick={handleToggleCourseVisibility}
+                                disabled={togglingCourseVisibility}
+                                className={`px-6 py-3 font-bold tracking-tight flex items-center justify-center gap-2 transition-all border rounded-lg disabled:opacity-60 ${
+                                    allLessonsHidden
+                                        ? 'bg-green-50 text-green-700 hover:bg-green-100 border-green-100'
+                                        : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200'
+                                }`}
+                            >
+                                {togglingCourseVisibility
+                                    ? <Loader2 size={18} className="animate-spin" />
+                                    : allLessonsHidden ? <Eye size={18} /> : <EyeOff size={18} />}
+                                {allLessonsHidden ? 'Show All Content' : 'Hide All Content'}
+                            </button>
+                        )}
                         <button
                             onClick={handleResetCoursePoints}
                             disabled={resettingPoints}
@@ -493,7 +532,7 @@ const CourseCurriculum = () => {
                                 <div className="col-span-1">No.</div>
                                 <div className="col-span-5">Lecture</div>
                                 <div className="col-span-2">Format</div>
-                                <div className="col-span-3">Status</div>
+                                <div className="col-span-3">Show</div>
                                 <div className="col-span-1 text-right">Actions</div>
                             </div>
 
@@ -514,31 +553,40 @@ const CourseCurriculum = () => {
                                             {getTypeBadge(lesson.type)}
                                         </div>
                                         <div className="col-span-3 flex items-center gap-3 flex-wrap text-sm text-[#0F172A] font-semibold">
-                                            <span className="flex items-center gap-2">
-                                                <div className="w-1.5 h-1.5 rounded-full bg-green-500"></div> Published
-                                            </span>
-                                            {lesson.type === 'video' && (() => {
-                                                const on = pointsOverrideIds.includes(lesson.id);
+                                            {(() => {
+                                                const shown = !hiddenLessonIds.includes(lesson.id);
+                                                const pointsOn = shown && lesson.type === 'video' && pointsLessonIds.includes(lesson.id);
                                                 const until = formatOpenUntil(pointsOpenUntil[lesson.id]);
                                                 return (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleTogglePointsOverride(lesson)}
-                                                        disabled={togglingPointsId === lesson.id}
-                                                        title={on
-                                                            ? `Video points are counted until ${until}, then the switch turns off automatically`
-                                                            : 'Turn on to count video points for the next 24 hours'}
-                                                        className={`flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-all disabled:opacity-60 ${
-                                                            on ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-white border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9]'
-                                                        }`}
-                                                    >
-                                                        {togglingPointsId === lesson.id && <Loader2 size={12} className="animate-spin" />}
-                                                        <span>Count Points</span>
-                                                        <span className={`relative inline-flex h-4 w-7 flex-shrink-0 rounded-full transition-colors ${on ? 'bg-amber-500' : 'bg-slate-300'}`}>
-                                                            <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${on ? 'left-[14px]' : 'left-0.5'}`} />
-                                                        </span>
-                                                        {on && until && <span className="font-semibold text-amber-600">until {until}</span>}
-                                                    </button>
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleToggleLessonVisibility(lesson)}
+                                                            disabled={togglingVisibilityId === lesson.id || togglingCourseVisibility}
+                                                            title={shown
+                                                                ? 'Students can see this lecture. Turn off to hide it.'
+                                                                : lesson.type === 'video'
+                                                                    ? 'Hidden from students. Turn on to show it and count video points for the next 24 hours.'
+                                                                    : 'Hidden from students. Turn on to show it.'}
+                                                            className={`flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-all disabled:opacity-60 ${
+                                                                shown ? 'bg-green-50 border-green-200 text-green-700' : 'bg-white border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9]'
+                                                            }`}
+                                                        >
+                                                            {togglingVisibilityId === lesson.id && <Loader2 size={12} className="animate-spin" />}
+                                                            <span>{shown ? 'Shown' : 'Hidden'}</span>
+                                                            <span className={`relative inline-flex h-4 w-7 flex-shrink-0 rounded-full transition-colors ${shown ? 'bg-green-500' : 'bg-slate-300'}`}>
+                                                                <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${shown ? 'left-[14px]' : 'left-0.5'}`} />
+                                                            </span>
+                                                        </button>
+                                                        {pointsOn && until && (
+                                                            <span
+                                                                className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-700"
+                                                                title="Video points are counted until this time. Hide and show the lecture again to restart 24 hours."
+                                                            >
+                                                                Points until {until}
+                                                            </span>
+                                                        )}
+                                                    </>
                                                 );
                                             })()}
                                         </div>
