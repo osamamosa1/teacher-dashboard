@@ -116,16 +116,24 @@ const CourseCurriculum = () => {
     const [videoInsightsLesson, setVideoInsightsLesson] = useState(null);
     const [resettingPoints, setResettingPoints] = useState(false);
 
-    useEffect(() => {
-        fetchCurriculum();
-        fetchStudents();
-    }, [courseId]);
+    // Students pagination + server-side search
+    const [studentSearch, setStudentSearch] = useState('');
+    const [studentSearchInput, setStudentSearchInput] = useState('');
+    const [studentsPage, setStudentsPage] = useState(1);
+    const [studentsTotalPages, setStudentsTotalPages] = useState(1);
+    const [studentsTotal, setStudentsTotal] = useState(0);
+    const STUDENTS_PAGE_SIZE = 30;
 
     useEffect(() => {
-        if (activeTab === 'students' && students.length === 0 && !studentsLoading) {
-            fetchStudents();
+        fetchCurriculum();
+    }, [courseId]);
+
+    // Reload students when page or search changes
+    useEffect(() => {
+        if (activeTab === 'students') {
+            fetchStudents(studentsPage, studentSearch);
         }
-    }, [activeTab, courseId]);
+    }, [activeTab, courseId, studentsPage, studentSearch]);
 
     const fetchCurriculum = async () => {
         try {
@@ -145,11 +153,17 @@ const CourseCurriculum = () => {
         }
     };
 
-    const fetchStudents = async () => {
+    const fetchStudents = async (page = 1, search = '') => {
         setStudentsLoading(true);
         try {
-            const res = await api.get(`/teacher/courses/${courseId}/students`);
-            setStudents(res.data.data || []);
+            const params = new URLSearchParams({ page, pageSize: STUDENTS_PAGE_SIZE });
+            if (search) params.append('search', search);
+            const res = await api.get(`/teacher/courses/${courseId}/students?${params}`);
+            const body = res.data;
+            // Support both paginated response {data, total, total_pages} and legacy {data: [...]}
+            setStudents(body.data || []);
+            setStudentsTotal(body.total ?? (body.data?.length ?? 0));
+            setStudentsTotalPages(body.total_pages ?? 1);
         } catch (err) {
             console.error(err);
         } finally {
@@ -882,13 +896,36 @@ const CourseCurriculum = () => {
                                     ))}
                                 </div>
                                 <div className="flex items-center gap-3">
+                                    {/* Server-side search */}
+                                    <div className="relative">
+                                        <Search className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] pointer-events-none" size={13} />
+                                        <input
+                                            type="text"
+                                            placeholder="ابحث عن طالب..."
+                                            value={studentSearchInput}
+                                            onChange={e => setStudentSearchInput(e.target.value)}
+                                            onKeyDown={e => { if (e.key === 'Enter') { setStudentSearch(studentSearchInput.trim()); setStudentsPage(1); } }}
+                                            className="pr-8 pl-3 py-1.5 border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-indigo-400 w-40"
+                                        />
+                                    </div>
+                                    <button
+                                        onClick={() => { setStudentSearch(studentSearchInput.trim()); setStudentsPage(1); }}
+                                        className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold"
+                                    >
+                                        بحث
+                                    </button>
+                                    {studentSearch && (
+                                        <button onClick={() => { setStudentSearch(''); setStudentSearchInput(''); setStudentsPage(1); }} className="text-xs text-[#94A3B8] hover:text-red-500 font-bold">✕ إلغاء</button>
+                                    )}
                                     <button
                                         onClick={openAddStudentsModal}
                                         className="bg-[#0F172A] hover:bg-black text-white px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2"
                                     >
                                         <UserPlus size={14} /> Add Students
                                     </button>
-                                    <p className="text-[10px] font-bold text-[#64748B]">Showing {students.length} Participants</p>
+                                    <p className="text-[10px] font-bold text-[#64748B]">
+                                        {studentsTotal > 0 ? `${studentsTotal} طالب إجمالي` : `${students.length} طالب`}
+                                    </p>
                                 </div>
                             </div>
 
@@ -963,6 +1000,29 @@ const CourseCurriculum = () => {
                                     </div>
                                 )
                             })}
+
+                            {/* Pagination */}
+                            {studentsTotalPages > 1 && (
+                                <div className="flex items-center justify-center gap-2 py-4 border-t border-[#E2E8F0]">
+                                    <button
+                                        disabled={studentsPage <= 1}
+                                        onClick={() => setStudentsPage(p => p - 1)}
+                                        className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#E2E8F0] disabled:opacity-40 hover:bg-[#F1F5F9] transition-all"
+                                    >
+                                        ← السابق
+                                    </button>
+                                    <span className="text-[11px] font-bold text-[#64748B]">
+                                        صفحة {studentsPage} من {studentsTotalPages}
+                                    </span>
+                                    <button
+                                        disabled={studentsPage >= studentsTotalPages}
+                                        onClick={() => setStudentsPage(p => p + 1)}
+                                        className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#E2E8F0] disabled:opacity-40 hover:bg-[#F1F5F9] transition-all"
+                                    >
+                                        التالي →
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     )
                 ) : activeTab === 'units' ? (

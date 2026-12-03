@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, ClipboardList, X, CheckCircle, Clock, Users, BookOpen, ToggleLeft, ToggleRight, ChevronDown, ChevronUp, AlertCircle, Calendar, Eye, Edit2 } from 'lucide-react';
+import { Plus, Trash2, ClipboardList, X, CheckCircle, Clock, Users, BookOpen, ToggleLeft, ToggleRight, ChevronDown, ChevronUp, AlertCircle, Calendar, Eye, Edit2, Bot, Copy, ClipboardCheck, ClipboardPaste } from 'lucide-react';
 import api from '../api/axios';
 
 const CurrentExams = () => {
@@ -18,6 +18,13 @@ const CurrentExams = () => {
     const [submissionsLoading, setSubmissionsLoading] = useState(false);
     const [selectedExamTitle, setSelectedExamTitle] = useState('');
     const [selectedSubmission, setSelectedSubmission] = useState(null);
+
+    /* ── AI question generation ── */
+    const [aiTopic, setAiTopic] = useState('');
+    const [aiCount, setAiCount] = useState(10);
+    const [aiPasteText, setAiPasteText] = useState('');
+    const [aiCopied, setAiCopied] = useState(false);
+    const [aiParseError, setAiParseError] = useState('');
 
     const emptyQuestion = () => ({
         id: null,
@@ -40,6 +47,112 @@ const CurrentExams = () => {
         subjectId: '',
         questions: [emptyQuestion()],
     });
+
+    /* ── AI helpers ── */
+    const buildAiPrompt = (topic, count) => {
+        const c = Number(count) || 10;
+        const t = (topic || '').trim() || '[موضوع]';
+        return `أنت مساعد تعليمي. أنشئ ${c} سؤال اختيار من متعدد عن موضوع: "${t}".
+
+**مهم جداً:** أعد الإجابة بصيغة JSON فقط — بدون أي نص خارج الـ JSON — بالشكل التالي:
+{
+  "questions": [
+    {
+      "text": "نص السؤال",
+      "options": [
+        { "text": "الاختيار أ", "is_correct": true },
+        { "text": "الاختيار ب", "is_correct": false },
+        { "text": "الاختيار ج", "is_correct": false },
+        { "text": "الاختيار د", "is_correct": false }
+      ]
+    }
+  ]
+}
+
+القواعد:
+- السؤال ممكن يكون على أكثر من سطر
+- الاختيارات ممكن تكون أي عدد (2 على الأقل)
+- اختيار صحيح واحد فقط per سؤال (is_correct: true)
+- ممكن تمزج عربي وإنجليزي ورموز
+- لا تضع أي شرح أو نص خارج الـ JSON`;
+    };
+
+    const copyAiPrompt = async () => {
+        const prompt = buildAiPrompt(aiTopic, aiCount);
+        try { await navigator.clipboard.writeText(prompt); }
+        catch {
+            const ta = document.createElement('textarea');
+            ta.value = prompt; document.body.appendChild(ta); ta.select();
+            document.execCommand('copy'); document.body.removeChild(ta);
+        }
+        setAiCopied(true);
+        setTimeout(() => setAiCopied(false), 2500);
+    };
+
+    const parseAiJson = () => {
+        setAiParseError('');
+        const raw = (aiPasteText || '').trim();
+        if (!raw) { setAiParseError('الصق نص الـ JSON أولاً'); return; }
+        try {
+            let qs;
+            const arrMatch = raw.match(/\[[\s\S]*\]/);
+            const objMatch = raw.match(/\{[\s\S]*\}/);
+            if (objMatch) { const p = JSON.parse(objMatch[0]); qs = p?.questions ?? (Array.isArray(p) ? p : null); }
+            else if (arrMatch) { qs = JSON.parse(arrMatch[0]); }
+            if (!Array.isArray(qs) || !qs.length) throw new Error('لا توجد أسئلة في الـ JSON');
+            const normalized = qs.map(q => ({
+                id: null,
+                text: String(q?.text ?? q?.Text ?? ''),
+                type: q?.type ?? 'mcq',
+                degree: Number(q?.degree ?? 1) || 1,
+                options: (q?.options ?? q?.Options ?? []).length
+                    ? (q.options ?? q.Options).map(o => ({ id: null, text: String(o?.text ?? ''), isCorrect: !!(o?.is_correct ?? o?.isCorrect ?? false) }))
+                    : [{ id: null, text: '', isCorrect: true }, { id: null, text: '', isCorrect: false }],
+            }));
+            setForm(f => ({ ...f, questions: [...(f.questions || []), ...normalized] }));
+            setAiPasteText('');
+        } catch (e) {
+            setAiParseError(`خطأ: ${e.message}`);
+        }
+    };
+
+    const renderAiPanel = () => (
+        <div className="rounded-2xl border border-purple-200 bg-purple-50 p-4 space-y-3">
+            <div className="flex items-center gap-2 text-purple-700 font-bold text-sm">
+                <Bot size={16} /> توليد أسئلة بالذكاء الاصطناعي
+            </div>
+            <div className="flex flex-wrap gap-3">
+                <div className="flex-1 min-w-[180px]">
+                    <label className="block text-xs text-purple-600 mb-1">الموضوع</label>
+                    <input type="text" placeholder="مثال: قوانين نيوتن، الجمل الشرطية..."
+                        value={aiTopic} onChange={e => setAiTopic(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" />
+                </div>
+                <div className="w-24">
+                    <label className="block text-xs text-purple-600 mb-1">عدد الأسئلة</label>
+                    <input type="number" min={1} max={50} value={aiCount} onChange={e => setAiCount(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" />
+                </div>
+                <div className="flex items-end">
+                    <button onClick={copyAiPrompt}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${aiCopied ? 'bg-emerald-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-700'}`}>
+                        {aiCopied ? <><ClipboardCheck size={15} /> تم النسخ!</> : <><Copy size={15} /> نسخ Prompt للـ AI</>}
+                    </button>
+                </div>
+            </div>
+            <div className="space-y-2">
+                <label className="block text-xs text-purple-600">الصق رد الـ AI هنا (JSON)</label>
+                <textarea rows={4} placeholder={'{\n  "questions": [...]\n}'}
+                    value={aiPasteText} onChange={e => setAiPasteText(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-purple-400 resize-y" dir="ltr" />
+                {aiParseError && <p className="text-rose-600 text-xs font-bold">{aiParseError}</p>}
+                <button onClick={parseAiJson} disabled={!aiPasteText.trim()}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold disabled:opacity-40">
+                    <ClipboardPaste size={15} /> تحويل للأسئلة وإضافتها
+                </button>
+            </div>
+        </div>
+    );
 
     useEffect(() => { fetchData(); }, []);
 
@@ -369,6 +482,9 @@ const CurrentExams = () => {
                                     </span>
                                 </div>
                             </div>
+
+                            {/* AI Question Generator */}
+                            {renderAiPanel()}
 
                             {/* Questions */}
                             <div className="space-y-6">

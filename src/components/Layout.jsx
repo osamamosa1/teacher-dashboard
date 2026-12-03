@@ -3,7 +3,7 @@ import { useNavigate, NavLink, useLocation } from 'react-router-dom';
 import api from '../api/axios';
 import {
     LayoutDashboard, Users, BookOpen, LogOut, Settings,
-    Bell, Search, Plus, PieChart, MessageSquare, BarChart3, Grid, GraduationCap, ClipboardList, Menu, X
+    Bell, Search, Plus, PieChart, MessageSquare, BarChart3, Grid, GraduationCap, ClipboardList, Menu, X, Megaphone
 } from 'lucide-react';
 
 
@@ -129,6 +129,9 @@ const Layout = ({ children }) => {
                                     </NavLink>
                                     <NavLink to="/teacher/current-exams" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                                         <ClipboardList size={20} /> <span className="nav-text">Current Exams</span>
+                                    </NavLink>
+                                    <NavLink to="/teacher/announcement" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                                        <Megaphone size={20} /> <span className="nav-text">الإعلان</span>
                                     </NavLink>
                                     {user.role === 'teacher' && (
                                         <NavLink to="/teacher/assistants" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>

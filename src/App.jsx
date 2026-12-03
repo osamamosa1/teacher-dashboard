@@ -15,6 +15,7 @@ import ManageGrades from './pages/ManageGrades';
 import MonthlyRevenue from './pages/MonthlyRevenue';
 import MonthTransactions from './pages/MonthTransactions';
 import CurrentExams from './pages/CurrentExams';
+import Announcement from './pages/Announcement';
 import AdminSettings from './pages/AdminSettings';
 import Layout from './components/Layout';
 
@@ -169,6 +170,14 @@ function App() {
           <ProtectedRoute allowedRoles={['teacher', 'assistant']}>
             <Layout>
               <LessonForm />
+            </Layout>
+          </ProtectedRoute>
+        } />
+
+        <Route path="/teacher/announcement" element={
+          <ProtectedRoute allowedRoles={['teacher', 'assistant']}>
+            <Layout>
+              <Announcement />
             </Layout>
           </ProtectedRoute>
         } />

@@ -4,7 +4,8 @@ import api from '../api/axios';
 import {
     ChevronLeft, Loader2, PlayCircle, Video, FileText,
     CheckCircle, HelpCircle, Award, Clock, Save,
-    X, ArrowRight, Settings, Info, Plus, Trash2, ChevronRight
+    X, ArrowRight, Settings, Info, Plus, Trash2, ChevronRight,
+    Bot, Copy, ClipboardCheck, ClipboardPaste
 } from 'lucide-react';
 
 const LessonForm = () => {
@@ -28,6 +29,66 @@ const LessonForm = () => {
     });
     const [units, setUnits] = useState([]);
     const [unitsLoading, setUnitsLoading] = useState(false);
+
+    /* ── AI / paste helpers ── */
+    const [aiTopic, setAiTopic] = useState('');
+    const [aiCount, setAiCount] = useState(10);
+    const [aiPasteText, setAiPasteText] = useState('');
+    const [aiCopied, setAiCopied] = useState(false);
+    const [aiParseError, setAiParseError] = useState('');
+
+    const buildAiPrompt = () => {
+        return `أنشئ أسئلة اختيار من متعدد وأعد الإجابة بصيغة JSON فقط بدون أي نص خارج الـ JSON.
+
+الشكل المطلوب:
+{"questions":[{"text":"نص السؤال","options":[{"text":"الاختيار أ","is_correct":true},{"text":"الاختيار ب","is_correct":false}]}]}
+
+القواعد:
+- is_correct: true لاختيار واحد فقط في كل سؤال
+- الاختيارات 2 على الأقل
+- لا تكتب أي شيء خارج الـ JSON
+- استخدم علامات الاقتباس العادية " وليس المائلة`;
+    };
+
+    const copyAiPrompt = async () => {
+        const prompt = buildAiPrompt();
+        try { await navigator.clipboard.writeText(prompt); }
+        catch {
+            const ta = document.createElement('textarea');
+            ta.value = prompt; document.body.appendChild(ta); ta.select();
+            document.execCommand('copy'); document.body.removeChild(ta);
+        }
+        setAiCopied(true);
+        setTimeout(() => setAiCopied(false), 2500);
+    };
+
+    const parseAiJson = () => {
+        setAiParseError('');
+        const raw = (aiPasteText || '').trim();
+        if (!raw) { setAiParseError('الصق نص الـ JSON أولاً'); return; }
+        try {
+            let qs;
+            const arrMatch = raw.match(/\[[\s\S]*\]/);
+            const objMatch = raw.match(/\{[\s\S]*\}/);
+            if (objMatch) { const p = JSON.parse(objMatch[0]); qs = p?.questions ?? (Array.isArray(p) ? p : null); }
+            else if (arrMatch) { qs = JSON.parse(arrMatch[0]); }
+            if (!Array.isArray(qs) || !qs.length) throw new Error('لا توجد أسئلة في الـ JSON');
+            const normalized = qs.map(q => ({
+                text: String(q?.text ?? q?.Text ?? ''),
+                type: 'mcq',
+                degree: Number(q?.degree ?? 1) || 1,
+                options: (q?.options ?? q?.Options ?? []).length
+                    ? (q.options ?? q.Options).map(o => ({ text: String(o?.text ?? ''), is_correct: !!(o?.is_correct ?? o?.isCorrect ?? false) }))
+                    : [{ text: '', is_correct: true }, { text: '', is_correct: false }],
+            }));
+            const updatedExam = { ...newLesson.exam };
+            updatedExam.questions = [...updatedExam.questions, ...normalized];
+            setNewLesson(prev => ({ ...prev, exam: updatedExam }));
+            setAiPasteText('');
+        } catch (e) {
+            setAiParseError(`خطأ: ${e.message}`);
+        }
+    };
 
     useEffect(() => {
         fetchUnits();
@@ -376,6 +437,32 @@ const LessonForm = () => {
                                         </button>
                                     </div>
                                     <div className="col-span-2 space-y-4">
+                                        {/* AI / paste panel */}
+                                        <div className="rounded-2xl border border-purple-200 bg-purple-50 p-4 space-y-3">
+                                            <div className="flex items-center gap-2 text-purple-700 font-bold text-sm">
+                                                <Bot size={16} /> إضافة أسئلة بالذكاء الاصطناعي (نسخ ولصق)
+                                            </div>
+                                            <div className="flex flex-wrap gap-3 items-center">
+                                                <div className="flex items-end">
+                                                    <button type="button" onClick={copyAiPrompt}
+                                                        className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${aiCopied ? 'bg-emerald-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-700'}`}>
+                                                        {aiCopied ? <><ClipboardCheck size={15} /> تم النسخ!</> : <><Copy size={15} /> نسخ Prompt للـ AI</>}
+                                                    </button>
+                                                </div>
+                                                <p className="text-xs text-purple-500">انسخ الـ Prompt، الصقه في ChatGPT مع طلبك، ثم الصق الرد هنا</p>
+                                            </div>
+                                            <div className="space-y-2">
+                                                <label className="block text-xs text-purple-600">الصق رد الـ AI هنا (JSON)</label>
+                                                <textarea rows={4} placeholder={'{\n  "questions": [...]\n}'}
+                                                    value={aiPasteText} onChange={e => setAiPasteText(e.target.value)}
+                                                    className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-purple-400 resize-y" dir="ltr" />
+                                                {aiParseError && <p className="text-rose-600 text-xs font-bold">{aiParseError}</p>}
+                                                <button type="button" onClick={parseAiJson} disabled={!aiPasteText.trim()}
+                                                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold disabled:opacity-40">
+                                                    <ClipboardPaste size={15} /> تحويل للأسئلة وإضافتها
+                                                </button>
+                                            </div>
+                                        </div>
                                         {newLesson.exam.questions.map((q, qIdx) => (
                                             <div key={qIdx} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 relative group overflow-hidden shadow-sm hover:border-indigo-200 transition-colors">
                                                 <button type="button" onClick={() => {
