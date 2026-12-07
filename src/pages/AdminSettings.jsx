@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Upload, CheckCircle, AlertCircle, Globe, Image as ImageIcon, MessageSquare, Phone, Trophy } from 'lucide-react';
+import { Settings, Save, Upload, CheckCircle, AlertCircle, Globe, Image as ImageIcon, MessageSquare, Phone, Trophy, MessagesSquare } from 'lucide-react';
 import api from '../api/axios';
 
 const AdminSettings = () => {
@@ -10,7 +10,8 @@ const AdminSettings = () => {
         youtube_url: '',
         whatsapp_number: '',
         telegram_url: '',
-        global_announcement: ''
+        global_announcement: '',
+        student_smart_chat_enabled: true
     });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -237,6 +238,61 @@ const AdminSettings = () => {
                             onChange={e => setSettings({...settings, global_announcement: e.target.value})}
                             placeholder="e.g., New courses have been added for the final exams review!"
                         />
+                    </div>
+                </div>
+
+                {/* Course chat — الطالب سمارت only */}
+                <div className="bg-white rounded-[32px] border border-[#E2E8F0] shadow-sm overflow-hidden">
+                    <div className="p-8 border-b border-[#F1F5F9] bg-[#F8FAFC]/50 flex items-center gap-3">
+                        <MessagesSquare className="text-teal-600" size={24} />
+                        <div>
+                            <h2 className="text-xl font-bold text-[#0F172A]">شات الكورسات</h2>
+                            <p className="text-sm text-[#64748B] mt-1">
+                                تطبيق <span className="font-bold">الطالب سمارت</span> فقط — تطبيق مستر عبدالرحمن لا يتأثر.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+                        <p className="text-sm text-[#64748B] max-w-xl leading-relaxed">
+                            لما تقفله، زرار الشات بيختفي من <span className="font-bold">كل</span> الكورسات
+                            عند الطلبة. الرسايل القديمة بتفضل محفوظة وبترجع زي ما هي أول ما تفتحه تاني.
+                        </p>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={settings.student_smart_chat_enabled !== false}
+                            onClick={() => setSettings({
+                                ...settings,
+                                student_smart_chat_enabled: settings.student_smart_chat_enabled === false
+                            })}
+                            className={`relative inline-flex h-9 w-16 shrink-0 items-center rounded-full transition-colors ${
+                                settings.student_smart_chat_enabled !== false
+                                    ? 'bg-teal-600'
+                                    : 'bg-[#CBD5E1]'
+                            }`}
+                        >
+                            <span
+                                className={`inline-block h-7 w-7 transform rounded-full bg-white shadow transition-transform ${
+                                    settings.student_smart_chat_enabled !== false
+                                        ? 'translate-x-8'
+                                        : 'translate-x-1'
+                                }`}
+                            />
+                        </button>
+                    </div>
+
+                    <div className="px-8 pb-8">
+                        <span className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border ${
+                            settings.student_smart_chat_enabled !== false
+                                ? 'bg-teal-50 text-teal-700 border-teal-100'
+                                : 'bg-[#F1F5F9] text-[#64748B] border-[#E2E8F0]'
+                        }`}>
+                            <span className={`w-2 h-2 rounded-full ${
+                                settings.student_smart_chat_enabled !== false ? 'bg-teal-500' : 'bg-[#94A3B8]'
+                            }`} />
+                            {settings.student_smart_chat_enabled !== false ? 'الشات ظاهر للطلبة' : 'الشات مقفول'}
+                        </span>
                     </div>
                 </div>
 
